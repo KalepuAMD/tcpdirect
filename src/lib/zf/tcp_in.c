@@ -575,6 +575,12 @@ tcp_listen_input(struct zf_stack* stack, struct zf_tcp_listen_state* tls,
                                                TCP_LISTEN_ID(stack, tls));
     if( listenq_index < 0 ) {
       rc = listenq_index;
+      if( stack->flags & ZF_STACK_FLAG_TCP_LISTEN_RST_ON_FULL ) {
+        zf_log_tcp_conn_trace(tls,
+                              "%s: listenq full, sending RST\n",
+                              __FUNCTION__);
+        goto rst_on_full;
+      }
       goto out;
     }
 
@@ -586,6 +592,12 @@ tcp_listen_input(struct zf_stack* stack, struct zf_tcp_listen_state* tls,
                           __FUNCTION__);
       zftl_listenq_free_entry(&stack->listenq, listenq_index);
       TCP_STATS_INC(tcp.memerr);
+      if( stack->flags & ZF_STACK_FLAG_TCP_LISTEN_RST_ON_FULL ) {
+        zf_log_tcp_conn_trace(tls,
+                              "%s: no TCP state available, sending RST\n",
+                              __FUNCTION__);
+        goto rst_on_full;
+      }
       goto out;
     }
     zftl_listenq_set_synrecv_id(&stack->listenq, listenq_index,
@@ -675,6 +687,23 @@ tcp_listen_input(struct zf_stack* stack, struct zf_tcp_listen_state* tls,
 
     tcp_fix_fast_send_length(&new_tcp->pcb);
   }
+  goto out;
+
+ rst_on_full:
+  /* When tcp_listen_rst_on_backlog_full is enabled and we can't accommodate
+   * a new connection, send a RST so the remote side gets an immediate
+   * rejection rather than timing out. */
+  tcp_passive_get_path(stack, eth_hdr, ip_hdr, tcp_hdr, &tls->tst.path);
+  zf_init_tx_ethhdr(stack, &tls->tst);
+  zft_init_tx_ip_hdr(zf_tx_iphdr(&tls->tst),
+                     tls->laddr.sin_addr.s_addr, ip_hdr->saddr);
+  zf_path_pin_zock(stack, &tls->tst);
+  /* rfc793: ACK bit is off (this is a SYN), so:
+   *   <SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK> */
+  tcp_rst(stack, &tls->tst, ip_hdr->saddr,
+          0, ntohl(tcp_hdr->seq) + 1, 0,
+          ntohs(tcp_hdr->dest), ntohs(tcp_hdr->source),
+          false);
  out:
   zf_pool_free_pkt(&stack->pool, PKT_BUF_ID_FROM_PTR(&stack->pool, tcp_hdr));
 

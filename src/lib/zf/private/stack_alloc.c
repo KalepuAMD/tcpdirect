@@ -538,6 +538,8 @@ static void zf_stack_init_state(struct zf_stack_impl* sti,
 
   if( attr->tcp_finwait_ms == 0 )
     st->flags |= ZF_STACK_FLAG_TCP_FIN_WAIT_TIMEOUT_DISABLED;
+  if( attr->tcp_listen_rst_on_backlog_full )
+    st->flags |= ZF_STACK_FLAG_TCP_LISTEN_RST_ON_FULL;
 
   zf_timer_wheel_init(&st->times.wheel, 1000);
 

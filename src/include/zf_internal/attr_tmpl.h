@@ -124,6 +124,14 @@ ZF_ATTR(int, max_tcp_syn_backlog, stable, 32,
         "Sets the maximum number of half-open connections maintained in the "
         "stack.")
 
+ZF_ATTR(int, tcp_listen_rst_on_backlog_full, stable, 0, NULL,
+        "zf_stack",
+
+        "When enabled, if the listen backlog is full (i.e. zftl_accept() "
+        "would return -EAGAIN), incoming SYN requests are rejected with a "
+        "RST rather than being silently dropped. This avoids the remote "
+        "side timing out waiting for a response. (\"off\" by default).")
+
 ZF_ATTR(int, tcp_delayed_ack, stable, 1, NULL,
         "zf_stack",
 
